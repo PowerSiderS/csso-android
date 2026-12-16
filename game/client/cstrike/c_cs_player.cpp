@@ -344,15 +344,14 @@ void C_CSRagdoll::GetRagdollInitBoneArrays( matrix3x4_t *pDeltaBones0, matrix3x4
 	Plat_FastMemcpy( pDeltaBones0, pCurrentBones, sizeof( matrix3x4_t ) * MAXSTUDIOBONES );
 
 	// set death anim
-	CBaseAnimatingOverlay *pRagdollOverlay = GetBaseAnimatingOverlay();
-	int n = pRagdollOverlay->GetNumAnimOverlays();
+	int n = GetNumAnimOverlays();
 	if ( n > 0 )
 	{
-		CAnimationLayer *pLastRagdollLayer = pRagdollOverlay->GetAnimOverlay(n-1);
+		CAnimationLayer *pLastRagdollLayer = GetAnimOverlay(n-1);
 		if ( pLastRagdollLayer )
 		{
 			//pLastRagdollLayer->SetSequence( m_iDeathPose );
-			pLastRagdollLayer->SetWeight( 1 );
+			pLastRagdollLayer->m_flWeight = 1;
 		}
 	}
 
@@ -368,7 +367,7 @@ void C_CSRagdoll::GetRagdollInitBoneArrays( matrix3x4_t *pDeltaBones0, matrix3x4
 	C_CSPlayer *pPlayer = dynamic_cast< C_CSPlayer* >( m_hPlayer.Get() );
 	if ( pPlayer )
 	{
-		vecRagdollVelocityPush = pPlayer->m_vecLastAliveLocalVelocity * boneDt;
+		vecRagdollVelocityPush = pPlayer->GetLocalVelocity() * boneDt;
 	}
 
 	if ( vecRagdollVelocityPush.Length() > CS_PLAYER_SPEED_RUN * 3 )
@@ -377,7 +376,9 @@ void C_CSRagdoll::GetRagdollInitBoneArrays( matrix3x4_t *pDeltaBones0, matrix3x4
 	// apply global extra velocity manually instead of relying on prediction to do it. This means all bones get the same vel...
 	for ( int i=0; i<MAXSTUDIOBONES; i++ )
 	{
-		pDeltaBones1[i].SetOrigin( pDeltaBones0[i].GetOrigin() + vecRagdollVelocityPush );
+		pDeltaBones1[i][0][3] = pDeltaBones0[i][0][3] + vecRagdollVelocityPush.x;
+		pDeltaBones1[i][1][3] = pDeltaBones0[i][1][3] + vecRagdollVelocityPush.y;
+		pDeltaBones1[i][2][3] = pDeltaBones0[i][2][3] + vecRagdollVelocityPush.z;
 
 		//debugoverlay->AddBoxOverlay( pCurrentBones[i].GetOrigin(), -Vector(0.1, 0.1, 0.1), Vector(0.1, 0.1, 0.1), QAngle(0,0,0), 255,0,0,255, 5 );
 		////debugoverlay->AddBoxOverlay( pDeltaBones1[i].GetOrigin(), -Vector(0.1, 0.1, 0.1), Vector(0.1, 0.1, 0.1), QAngle(0,0,0), 0,255,0,255, 5 );

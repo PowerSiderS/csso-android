@@ -10,6 +10,7 @@ __pycache__
 *.pyc
 .vs/
 Debug/
+cstrike/
 Debug_*/
 Release/
 Release_*/
