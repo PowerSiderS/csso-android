@@ -812,6 +812,15 @@ void CCSPlayer::Precache()
 	PrecacheScriptSound( "Player.PickupWeaponSilent" );
 	PrecacheScriptSound( "Player.DamageHelmet" );
 	PrecacheScriptSound( "Player.DamageHeadShot" );
+
+	extern ISoundEmitterSystemBase *soundemitterbase;
+	if ( soundemitterbase )
+	{
+		if ( soundemitterbase->IsValidIndex( soundemitterbase->GetSoundIndex( "Player.DamageHelmetFeedback" ) ) )
+			PrecacheScriptSound( "Player.DamageHelmetFeedback" );
+		if ( soundemitterbase->IsValidIndex( soundemitterbase->GetSoundIndex( "Player.DamageHeadShotFeedback" ) ) )
+			PrecacheScriptSound( "Player.DamageHeadShotFeedback" );
+	}
 	PrecacheScriptSound( "Flesh.BulletImpact" );
 	PrecacheScriptSound( "Player.DamageKevlar" );
 	PrecacheScriptSound( "Player.NightVisionOff" );
@@ -2347,7 +2356,7 @@ bool CCSPlayer::IsArmored( int nHitGroup )
 	return bApplyArmor;
 }
 
-void CCSPlayer::Pain( bool bHasArmour, int nDmgTypeBits )
+void CCSPlayer::Pain( CCSPlayer *pAttacker, bool bHasArmour, int nDmgTypeBits )
 {
 	if ( (nDmgTypeBits & DMG_BURN) )
 	{
@@ -2382,15 +2391,45 @@ void CCSPlayer::Pain( bool bHasArmour, int nDmgTypeBits )
 	switch (m_LastHitGroup)
 	{
 		case HITGROUP_HEAD:
-			if (m_bHasHelmet)  // He's wearing a helmet
+		{
+			// Attacker gets a non-attenuated feedback sound at any range; everyone else
+			// hears the normal distance-attenuated headshot/helmet hit sound.
+			CRecipientFilter filter;
+			for ( int i = 1; i <= gpGlobals->maxClients; ++i )
 			{
-				EmitSound( "Player.DamageHelmet" );
+				CBasePlayer *pPlayer = UTIL_PlayerByIndex( i );
+				if ( !pPlayer || pPlayer == pAttacker )
+					continue;
+
+				filter.AddRecipient( pPlayer );
 			}
-			else  // He's not wearing a helmet
+
+			EmitSound_t params;
+			params.m_pSoundName = m_bHasHelmet ? "Player.DamageHelmet" : "Player.DamageHeadShot";
+			params.m_flSoundTime = 0.0f;
+			params.m_pflSoundDuration = nullptr;
+			params.m_bWarnOnDirectWaveReference = true;
+			EmitSound( filter, entindex(), params );
+
+			if ( pAttacker != nullptr )
 			{
-				EmitSound( "Player.DamageHeadShot" );
+				extern ISoundEmitterSystemBase *soundemitterbase;
+				const char *pszFeedbackSound = m_bHasHelmet ? "Player.DamageHelmetFeedback" : "Player.DamageHeadShotFeedback";
+				if ( soundemitterbase && !soundemitterbase->IsValidIndex( soundemitterbase->GetSoundIndex( pszFeedbackSound ) ) )
+					pszFeedbackSound = m_bHasHelmet ? "Player.DamageHelmet" : "Player.DamageHeadShot";
+
+				CRecipientFilter attackerFilter;
+				attackerFilter.AddRecipient( pAttacker );
+
+				EmitSound_t attackerParams;
+				attackerParams.m_pSoundName = pszFeedbackSound;
+				attackerParams.m_flSoundTime = 0.0f;
+				attackerParams.m_pflSoundDuration = nullptr;
+				attackerParams.m_bWarnOnDirectWaveReference = true;
+				EmitSound( attackerFilter, entindex(), attackerParams );
 			}
 			break;
+		}
 		default:
 			if ( bHasArmour == false )
 			{
@@ -2708,13 +2747,13 @@ int CCSPlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 				m_bHasHelmet = false;
 
 			if( !(info.GetDamageType() & DMG_FALL ) && !(info.GetDamageType() & DMG_BURN ) && !(info.GetDamageType() & DMG_BLAST ) )
-				Pain( true /*has armor*/, info.GetDamageType() );
+				Pain( pAttacker, true /*has armor*/, info.GetDamageType() );
 		}
 		else
 		{
 			m_lastDamageArmor = 0;
 			if( !(info.GetDamageType() & DMG_FALL) )
-				Pain( false /*no armor*/, info.GetDamageType() );
+				Pain( pAttacker, false /*no armor*/, info.GetDamageType() );
 		}
 
 		// round damage to integer
