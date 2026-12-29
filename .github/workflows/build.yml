@@ -2,6 +2,8 @@ name: CS:SO Android
 
 on:
   push:
+    branches:
+      - CSSO-0.6-Edition
   pull_request:
   workflow_dispatch:
     inputs:
@@ -18,7 +20,7 @@ on:
           - linux-dedicated
 
 concurrency:
-  group: sa-builds-${{ github.workflow }}-${{ github.ref }}
+  group: csso-builds-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -65,7 +67,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: cstrike-${{ matrix.target }}
+          name: csso-${{ matrix.target }}
           path: ./output
           if-no-files-found: error
 
@@ -182,7 +184,7 @@ jobs:
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: cstrike-android-${{ matrix.name }}
+          name: csso-android-${{ matrix.name }}
           path: ./output/android-${{ matrix.name }}/
 
   build-apk:
@@ -190,6 +192,8 @@ jobs:
     needs: build-android
     name: Build Android APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Launcher source
         uses: actions/checkout@v4
@@ -200,13 +204,13 @@ jobs:
       - name: Download ARM64 binaries
         uses: actions/download-artifact@v4
         with:
-          name: cstrike-android-arm64
+          name: csso-android-arm64
           path: ./libs/arm64-v8a
 
       - name: Download ARMv7 binaries
         uses: actions/download-artifact@v4
         with:
-          name: cstrike-android-armv7
+          name: csso-android-armv7
           path: ./libs/armeabi-v7a
 
       - name: Copy binaries to jniLibs
@@ -247,22 +251,30 @@ jobs:
 
       - name: Sign Release APK
         run: |
-          keytool -genkeypair -v -keystore release.jks -alias cstrike -keyalg RSA -keysize 2048 -validity 10000 -storepass cstrike123 -keypass cstrike123 -dname "CN=SourceAdvanced, OU=SourceAdvanced, O=SourceAdvanced, L=Default, S=Default, C=US"
+          keytool -genkeypair -v -keystore release.jks -alias csso -keyalg RSA -keysize 2048 -validity 10000 -storepass csso123 -keypass csso123 -dname "CN=CS:SO Android, OU=CS:SO, O=CS:SO, L=Default, S=Default, C=US"
           UNSIGNED_APK=$(find launcher/app/build/outputs/apk/release/ -name "*.apk" | head -n 1)
-          SIGNED_APK="launcher/app/build/outputs/apk/release/SourceAdvanced-V2-release.apk"
+          SIGNED_APK="csso-release.apk"
           APKSIGNER=$(find $ANDROID_HOME/build-tools/ -name "apksigner" | sort -V | tail -n 1)
           if [ -z "$APKSIGNER" ] || [ ! -f "$UNSIGNED_APK" ]; then
             echo "Missing apksigner ($APKSIGNER) or unsigned APK ($UNSIGNED_APK)"
             exit 1
           fi
-          "$APKSIGNER" sign --ks release.jks --ks-key-alias cstrike --ks-pass pass:cstrike123 --key-pass pass:cstrike123 --out "$SIGNED_APK" "$UNSIGNED_APK"
+          "$APKSIGNER" sign --ks release.jks --ks-key-alias csso --ks-pass pass:csso123 --key-pass pass:csso123 --out "$SIGNED_APK" "$UNSIGNED_APK"
 
-      - name: Find & Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sa-android-launcher-apk
-          path: launcher/app/build/outputs/apk/release/SourceAdvanced-V2-release.apk
+          name: csso-release
+          path: csso-release.apk
           if-no-files-found: error
+
+      - name: Publish APK to GitHub Release
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/CSSO-0.6-Edition' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "CS:SO Android" --notes "Automated build of csso-release.apk"
+          gh release upload latest csso-release.apk --clobber
 
   build-linux-dedicated:
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.target == 'all' || github.event.inputs.target == 'linux-dedicated' }}
@@ -333,6 +345,6 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: cstrike-dedicated-linux-i386
+          name: csso-dedicated-linux-i386
           path: ./output/server/
           if-no-files-found: error
